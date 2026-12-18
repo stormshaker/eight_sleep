@@ -1,7 +1,7 @@
-"""A per-user Away switch whose state follows the device's awaySides.
+"""A per-user Away switch whose state follows the device's side assignments.
 
-The away_mode_start/stop services could set Away, but nothing read it back:
-awaySides was read once, at setup. The switch reads it on every device poll.
+The away_mode_start/stop services could set Away, but nothing read it back.
+The switch reads leftUserId, rightUserId and awaySides on every device poll.
 """
 from unittest.mock import AsyncMock, MagicMock
 
@@ -15,21 +15,30 @@ from custom_components.eight_sleep.switch import EightAwaySwitch, async_setup_en
 AWAY = "invented-away"
 HOME = "invented-home"
 
+# awaySides is always present and maps each side to its owner, away or not.
+OWNERS = {"leftUserId": HOME, "rightUserId": AWAY}
+# Observed on a Pod 6, Dec 2026: while the right sleeper is away, their side
+# is handed to the left sleeper, so both sides name the one still at home.
+ONE_AWAY = {"leftUserId": HOME, "rightUserId": HOME, "awaySides": OWNERS}
+NOBODY_AWAY = {"leftUserId": HOME, "rightUserId": AWAY, "awaySides": OWNERS}
+
 
 def _eight(device_json: dict | None) -> EightSleep:
     eight = EightSleep.__new__(EightSleep)
-    eight._device_json_list = [] if device_json is None else [device_json]
+    eight._device_json_list = [] if device_json is None else [dict(device_json)]
     return eight
 
 
-def test_away_user_ids_reads_away_sides():
-    eight = _eight({"leftUserId": HOME, "awaySides": {"rightUserId": AWAY}})
-
-    assert eight.away_user_ids == {AWAY}
+def test_away_user_is_the_owner_with_no_side():
+    assert _eight(ONE_AWAY).away_user_ids == {AWAY}
 
 
-def test_away_user_ids_is_empty_while_nobody_is_away():
-    """The API leaves awaySides out entirely when nobody is away."""
+def test_nobody_is_away_while_every_owner_has_their_side():
+    """awaySides alone is not a sign of Away: it is present all the time."""
+    assert _eight(NOBODY_AWAY).away_user_ids == set()
+
+
+def test_nobody_is_away_when_away_sides_is_missing():
     assert _eight({"leftUserId": HOME, "rightUserId": AWAY}).away_user_ids == set()
 
 
@@ -38,15 +47,15 @@ def test_away_user_ids_is_unknown_before_the_first_poll():
 
 
 def test_is_away_follows_the_latest_poll():
-    eight = _eight({"leftUserId": HOME, "awaySides": {"rightUserId": AWAY}})
+    eight = _eight(ONE_AWAY)
     away = EightUser(eight, AWAY, "right")
     home = EightUser(eight, HOME, "left")
 
     assert away.is_away is True
     assert home.is_away is False
 
-    # Back from Away: the next poll no longer lists them.
-    eight._device_json_list.insert(0, {"leftUserId": HOME, "rightUserId": AWAY})
+    # Back from Away: the next poll gives them their side again.
+    eight._device_json_list.insert(0, dict(NOBODY_AWAY))
     assert away.is_away is False
 
 
@@ -56,7 +65,7 @@ def test_is_away_is_unknown_before_the_first_poll():
 
 @pytest.fixture
 def switch():
-    eight = _eight({"leftUserId": HOME, "awaySides": {"rightUserId": AWAY}})
+    eight = _eight(ONE_AWAY)
     eight.device_id = "invented-pod"
     eight._is_pod = True
     eight._has_base = False

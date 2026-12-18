@@ -126,15 +126,21 @@ class EightSleep:
     def away_user_ids(self) -> set[str] | None:
         """Return the ids of the users the device reports as away.
 
-        `awaySides` maps a side to the id of the user who left it, and is
-        absent while nobody is away. Read from the latest device poll, so it
-        follows Away changes made in the app as well as by Home Assistant.
+        `awaySides` maps each side to the user it belongs to, whether or not
+        anyone is away: `{"leftUserId": a, "rightUserId": b}`. While a user is
+        away their side is handed to the other user, so `leftUserId` and
+        `rightUserId` both name the one still at home, and `awaySides` keeps
+        the absent user's place. A user is away when `awaySides` names them
+        but neither side is assigned to them. Read from the latest device
+        poll, so it follows Away set in the app as well as from here.
         Returns None before the first device poll.
         """
         if not self._device_json_list:
             return None
-        away_sides = self._device_json_list[0].get("awaySides") or {}
-        return {user_id for user_id in away_sides.values() if user_id}
+        data = self._device_json_list[0]
+        owners = {uid for uid in (data.get("awaySides") or {}).values() if uid}
+        assigned = {data.get("leftUserId"), data.get("rightUserId")}
+        return owners - assigned
 
     @property
     def led_brightness(self) -> int | None:

@@ -193,8 +193,9 @@ class EightSwitchEntity(EightSleepBaseEntity, SwitchEntity):
 class EightAwaySwitch(EightSleepBaseEntity, SwitchEntity):
     """A user's Away mode: on while the device reports them away.
 
-    The state comes from the device's `awaySides`, read on every device poll,
-    so it follows Away set in the Eight Sleep app as well as from here.
+    The state comes from the device's side assignments and `awaySides`, read
+    on every device poll, so it follows Away set in the Eight Sleep app as
+    well as from here.
     """
 
     _attr_icon = "mdi:bag-suitcase"
