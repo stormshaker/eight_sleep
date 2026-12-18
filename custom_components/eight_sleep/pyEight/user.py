@@ -1409,6 +1409,17 @@ class EightUser:  # pylint: disable=too-many-public-methods
         data = {"currentState": {"type": "off"}}
         await self.device.api_request("PUT", url, data=data)
 
+    @property
+    def is_away(self) -> bool | None:
+        """Return whether the device reports this user as away.
+
+        None until the device has been polled.
+        """
+        away_user_ids = self.device.away_user_ids
+        if away_user_ids is None:
+            return None
+        return self.user_id in away_user_ids
+
     async def set_away_mode(self, action: str):
         """Sets the away mode. The action can either be 'start' or 'stop'"""
         # The away-mode endpoint is user-scoped, but Eight Sleep's backend applies it to

@@ -58,6 +58,13 @@ async def async_setup_entry(
     all_entities = [e for user_map in tracked.values() for e in user_map.values()]
     async_add_entities(all_entities)
 
+    # One Away switch per user. Away users are included: they need the switch
+    # to come back.
+    async_add_entities(
+        EightAwaySwitch(entry, config_entry_data.device_coordinator, eight, user)
+        for user in eight.users.values()
+    )
+
     # Register a listener to dynamically add/remove entities on coordinator refresh
     @callback
     def _async_sync_alarm_entities() -> None:
@@ -181,3 +188,40 @@ class EightSwitchEntity(EightSleepBaseEntity, SwitchEntity):
                         self._attr_name = f"Alarm {alarm_time[:5]}"
                     break
         super()._handle_coordinator_update()
+
+
+class EightAwaySwitch(EightSleepBaseEntity, SwitchEntity):
+    """A user's Away mode: on while the device reports them away.
+
+    The state comes from the device's `awaySides`, read on every device poll,
+    so it follows Away set in the Eight Sleep app as well as from here.
+    """
+
+    _attr_icon = "mdi:bag-suitcase"
+
+    def __init__(
+        self,
+        entry: ConfigEntry,
+        coordinator: DataUpdateCoordinator,
+        eight: EightSleep,
+        user: EightUser,
+    ) -> None:
+        super().__init__(entry, coordinator, eight, user, "away_mode")
+
+    @property
+    def is_on(self) -> bool | None:
+        if self._user_obj is None:
+            return None
+        return self._user_obj.is_away
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._set_away("start")
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._set_away("end")
+
+    async def _set_away(self, action: str) -> None:
+        if self._user_obj is None:
+            return
+        await self._user_obj.set_away_mode(action)
+        await self.coordinator.async_request_refresh()

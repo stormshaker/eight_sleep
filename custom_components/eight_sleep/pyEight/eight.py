@@ -123,6 +123,20 @@ class EightSleep:
         return self._device_json_list[0]
 
     @property
+    def away_user_ids(self) -> set[str] | None:
+        """Return the ids of the users the device reports as away.
+
+        `awaySides` maps a side to the id of the user who left it, and is
+        absent while nobody is away. Read from the latest device poll, so it
+        follows Away changes made in the app as well as by Home Assistant.
+        Returns None before the first device poll.
+        """
+        if not self._device_json_list:
+            return None
+        away_sides = self._device_json_list[0].get("awaySides") or {}
+        return {user_id for user_id in away_sides.values() if user_id}
+
+    @property
     def led_brightness(self) -> int | None:
         """Return the hub's LED brightness (0-100), or None if not reported."""
         if not self._device_json_list:
